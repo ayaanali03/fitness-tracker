@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10131b">
+<title>FitnessBand Dashboard</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0e14;--panel:#141a24;--panel2:#1b2330;--line:#293344;--muted:#9aa8bb;--text:#eef3fb;--accent:#8bd5ff;--green:#75dfad;--red:#ff8585}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% -15%,#1c3044 0,transparent 42%),var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:900px;margin:auto;padding:22px 16px 48px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}.brand{font-weight:800;letter-spacing:.13em;font-size:14px}.sub{color:var(--muted);font-size:12px;margin-top:3px}
+button,input{font:inherit}button{border:0;border-radius:12px;padding:12px 16px;background:var(--accent);color:#07111a;font-weight:750;cursor:pointer}button.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}button:disabled{opacity:.5;cursor:not-allowed}
+.status{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}.dot{width:9px;height:9px;border-radius:50%;background:#778397}.dot.on{background:var(--green);box-shadow:0 0 12px #75dfad88}
+.hero{background:linear-gradient(135deg,#17283a,#141a24 65%);border:1px solid #31465a;border-radius:22px;padding:20px;margin-bottom:14px}.hero h1{font-size:clamp(24px,5vw,34px);margin:0 0 5px}.hero p{color:var(--muted);margin:0 0 17px}.actions{display:flex;gap:9px;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}.metric,.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;min-width:0}.metric .label{color:var(--muted);font-size:13px}.metric .value{font-size:clamp(27px,6vw,38px);font-weight:800;letter-spacing:-.04em;margin-top:7px;overflow-wrap:anywhere}.unit{font-size:13px;color:var(--muted);font-weight:500;letter-spacing:0}.panel{margin-top:13px}.panel h2{font-size:16px;margin:0 0 12px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}.field{display:flex;flex-direction:column;gap:5px}.field.full{grid-column:1/-1}.field label{font-size:12px;color:var(--muted)}input{width:100%;background:#0d121a;border:1px solid var(--line);border-radius:10px;padding:11px;color:var(--text);min-width:0}input::placeholder{color:#657286}.hint{color:var(--muted);font-size:12px;margin-top:10px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0d121a;border:1px solid var(--line);border-radius:12px;padding:12px;max-height:240px;overflow:auto;color:#c8d8e9;font-size:12px}.bar{height:8px;background:#293344;border-radius:99px;overflow:hidden;margin-top:10px}.bar span{display:block;height:100%;width:0;background:var(--green);transition:width .2s}.footer{color:var(--muted);font-size:12px;text-align:center;margin-top:22px}
+@media(min-width:650px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(max-width:430px){.fields{grid-template-columns:1fr}.field.full{grid-column:auto}.top{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <div><div class="brand">FITNESSBAND</div><div class="sub">ESP32-C3 · Live fitness dashboard</div></div>
+    <div class="status"><span id="dot" class="dot"></span><span id="status">Disconnected</span></div>
+  </header>
+
+  <section class="hero">
+    <h1>Your activity, live.</h1>
+    <p>Connect to your band to view incoming BLE data.</p>
+    <div class="actions">
+      <button id="connect">Connect band</button>
+      <button id="disconnect" class="secondary" disabled>Disconnect</button>
+    </div>
+    <div class="hint" id="deviceName">No device connected</div>
+  </section>
+
+  <section class="grid">
+    <article class="metric"><div class="label">Steps</div><div class="value" id="steps">—</div></article>
+    <article class="metric"><div class="label">Distance</div><div class="value" id="distance">—</div></article>
+    <article class="metric"><div class="label">Cadence</div><div class="value" id="cadence">—</div></article>
+    <article class="metric"><div class="label">Activity</div><div class="value" id="activity" style="font-size:23px">—</div></article>
+  </section>
+
+  <section class="panel">
+    <h2>Battery</h2>
+    <div style="display:flex;justify-content:space-between;gap:10px"><strong id="battery">Not provided</strong><span class="hint" id="batteryNote">Waiting for data</span></div>
+    <div class="bar"><span id="batteryBar"></span></div>
+  </section>
+
+  <section class="panel">
+    <h2>Bluetooth settings</h2>
+    <div class="fields">
+      <div class="field"><label for="devicePrefix">Device name starts with</label><input id="devicePrefix" value="FitnessBand"></div>
+      <div class="field"><label for="serviceUuid">BLE service UUID</label><input id="serviceUuid" placeholder="Paste service UUID from nRF Connect"></div>
+      <div class="field full"><label for="charUuid">Notify characteristic UUID</label><input id="charUuid" placeholder="Paste characteristic UUID from nRF Connect"></div>
+    </div>
+    <p class="hint">Enter the service and notification characteristic UUIDs shown in nRF Connect. The app subscribes to notifications from that characteristic.</p>
+  </section>
+
+  <section class="panel">
+    <h2>JSON field mapping (optional)</h2>
+    <div class="fields">
+      <div class="field"><label for="stepsKey">Steps key</label><input id="stepsKey" placeholder="e.g. steps"></div>
+      <div class="field"><label for="distanceKey">Distance key</label><input id="distanceKey" placeholder="e.g. distance_m"></div>
+      <div class="field"><label for="cadenceKey">Cadence key</label><input id="cadenceKey" placeholder="e.g. cadence"></div>
+      <div class="field"><label for="activityKey">Activity key</label><input id="activityKey" placeholder="e.g. activity"></div>
+      <div class="field"><label for="batteryKey">Battery percentage key</label><input id="batteryKey" placeholder="e.g. battery_pct"></div>
+    </div>
+    <p class="hint">Leave these blank to try common field names automatically. Once you send me one real JSON message, I can tune the mapping exactly.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Latest JSON received</h2>
+    <pre id="raw">Waiting for BLE notification…</pre>
+    <div class="hint" id="received">No notifications received yet.</div>
+  </section>
+  <div class="footer">FitnessBand V1 · Data is processed locally in this browser.</div>
+</main>
+<script>
+let device=null, server=null, characteristic=null;
+const $=id=>document.getElementById(id);
+function setStatus(text,on=false){$('status').textContent=text;$('dot').classList.toggle('on',on)}
+function cleanUuid(s){return s.trim()}
+function findValue(obj, custom, candidates){
+  if(custom){const parts=custom.split('.');let v=obj;for(const p of parts){if(v==null)return undefined;v=v[p]}if(v!==undefined)return v}
+  const wanted=candidates.map(x=>x.toLowerCase());
+  function walk(o){if(!o||typeof o!=='object')return undefined;for(const [k,v] of Object.entries(o)){if(wanted.includes(k.toLowerCase()) && (typeof v==='number'||typeof v==='string'))return v}for(const v of Object.values(o)){if(v&&typeof v==='object'){const found=walk(v);if(found!==undefined)return found}}}
+  return walk(obj)
+}
+function numberOrText(v){if(v===undefined||v===null||v==='')return '—';return typeof v==='number'?Number(v.toLocaleString(undefined,{maximumFractionDigits:2})):String(v)}
+function showMetric(id,v,suffix=''){ $(id).textContent=v==='—'?'—':String(v)+(suffix?' '+suffix:'') }
+function updateDashboard(data){
+  const s=findValue(data,$('stepsKey').value,['steps','step_count','total_steps']);
+  const d=findValue(data,$('distanceKey').value,['distance_m','distance','distance_km','meters']);
+  const c=findValue(data,$('cadenceKey').value,['cadence','steps_per_minute','spm']);
+  const a=findValue(data,$('activityKey').value,['activity','activity_type','state','workout']);
+  const b=findValue(data,$('batteryKey').value,['battery_pct','battery_percent','battery_percentage','battery_level']);
+  showMetric('steps',numberOrText(s));
+  if(d===undefined)showMetric('distance','—');else{
+    const key=($('distanceKey').value||'').toLowerCase();
+    const unit=(key.includes('km')||(!key && (String(findValue(data,'',['distance_km']))!=='undefined'))) ? 'km' : 'm';
+    showMetric('distance',numberOrText(d),unit);
+  }
+  showMetric('cadence',numberOrText(c),c===undefined?'':'steps/min');
+  showMetric('activity',numberOrText(a));
+  if(b!==undefined){const n=Number(b);$('battery').textContent=numberOrText(b)+(Number.isFinite(n)?'%':'');$('batteryNote').textContent='Reported by tracker';$('batteryBar').style.width=Math.max(0,Math.min(100,n))+'%'} 
+}
+function decodeValue(value){
+  const bytes=new Uint8Array(value.buffer,value.byteOffset,value.byteLength);
+  return new TextDecoder().decode(bytes).replace(/\0+$/,'').trim();
+}
+function onNotification(event){
+  const text=decodeValue(event.target.value);$('raw').textContent=text;$('received').textContent='Last update: '+new Date().toLocaleTimeString();
+  try{const data=JSON.parse(text);updateDashboard(data)}catch(e){$('received').textContent='Received data is not valid JSON yet.'}
+}
+async function connect(){
+  if(!navigator.bluetooth){alert('Web Bluetooth is not available here. Open this page in Chrome on Android or a supported desktop Chrome browser over HTTPS.');return}
+  const prefix=$('devicePrefix').value.trim();
+  const service=cleanUuid($('serviceUuid').value);
+  const char=cleanUuid($('charUuid').value);
+  if(!service||!char){alert('Enter the BLE service UUID and notify characteristic UUID from nRF Connect first.');return}
+  try{
+    setStatus('Requesting device…');
+    device=await navigator.bluetooth.requestDevice({filters:prefix?[{namePrefix:prefix}]:[],acceptAllDevices:!prefix,optionalServices:[service]});
+    device.addEventListener('gattserverdisconnected',()=>{setStatus('Disconnected');$('connect').disabled=false;$('disconnect').disabled=true;$('deviceName').textContent='No device connected'});
+    server=await device.gatt.connect();
+    setStatus('Connected',true);$('deviceName').textContent='Connected to '+(device.name||'FitnessBand');$('connect').disabled=true;$('disconnect').disabled=false;
+    const svc=await server.getPrimaryService(service);
+    characteristic=await svc.getCharacteristic(char);
+    await characteristic.startNotifications();
+    characteristic.addEventListener('characteristicvaluechanged',onNotification);
+    setStatus('Receiving live data',true);
+  }catch(err){setStatus('Connection failed');$('connect').disabled=false;$('disconnect').disabled=true;alert('Could not connect: '+err.message)}
+}
+function disconnect(){try{if(device&&device.gatt.connected)device.gatt.disconnect()}catch(e){}setStatus('Disconnected');$('connect').disabled=false;$('disconnect').disabled=true}
+$('connect').addEventListener('click',connect);$('disconnect').addEventListener('click',disconnect);
+</script>
+</body>
+</html>
